@@ -23,15 +23,11 @@ export default function CartPage() {
     setSubmitting(true);
     const formData = new FormData(event.currentTarget);
     const order = {
-      customerName: formData.get('customerName').trim(),
-      phone: formData.get('phone').trim(),
-      fulfillment: formData.get('fulfillment'),
-      address: formData.get('address').trim(),
-      paymentMethod: formData.get('paymentMethod'),
-      notes: formData.get('notes').trim(),
-      items: items.map((item) => ({ productId: item.id, quantity: item.quantity })),
-      subtotal,
-      total: subtotal,
+       nama_pelanggan: formData.get('customerName').trim(),
+       items: items.map((item) => ({
+       id_menu: item.id,
+       jumlah: item.quantity,
+     })),
     };
 
     try {

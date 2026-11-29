@@ -1,19 +1,8 @@
+const router = require('express').Router();
+const { getPesananById, createPesanan } = require('../controllers/pesananController');
 
-const express = require('express');
-const router = express.Router();
-
-const {
-    getAllPesanan,
-    getPesananById,
-    createPesanan,
-    updatePesanan,
-    deletePesanan
-} = require('../controllers/pesananController');
-
-router.get('/', getAllPesanan);
+// Pembuatan pesanan untuk pelanggan. Pengelolaan admin berada di /api/admin.
 router.get('/:id', getPesananById);
 router.post('/', createPesanan);
-router.put('/:id', updatePesanan);
-router.delete('/:id', deletePesanan);
 
 module.exports = router;

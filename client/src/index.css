@@ -1024,3 +1024,11 @@ ul {
     padding: 1.15rem;
   }
 }
+/* Form khusus halaman autentikasi dan admin */
+.admin-form { display: grid; gap: 10px; margin-top: 18px; }
+.admin-form input:not([type="checkbox"]), .admin-form textarea, .admin-form select {
+  width: 100%; padding: 11px 12px; border: 1px solid #d6d6d6; border-radius: 8px;
+  font: inherit; box-sizing: border-box;
+}
+.admin-form label { font-weight: 600; }
+.admin-form button { justify-self: start; }
