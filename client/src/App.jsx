@@ -6,6 +6,9 @@ import AboutPage from './pages/AboutPage';
 import MenuPage from './pages/MenuPage';
 import ProductDetailPage from './pages/ProductDetailPage';
 import CartPage from './pages/CartPage';
+import AdminLoginPage from './pages/AdminLoginPage';
+import RegisterPage from './pages/RegisterPage';
+import AdminDashboardPage from './pages/AdminDashboardPage';
 
 export default function App() {
   return (
@@ -18,6 +21,9 @@ export default function App() {
             <Route path="/menu" element={<MenuPage />} />
             <Route path="/menu/:productId" element={<ProductDetailPage />} />
             <Route path="/cart" element={<CartPage />} />
+            <Route path="/admin/login" element={<AdminLoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/admin" element={<AdminDashboardPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

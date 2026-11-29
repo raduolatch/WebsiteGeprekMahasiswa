@@ -23,14 +23,24 @@ async function request(path, options) {
 export async function fetchMenu() {
   const result = await request('/menu');
   const menu = Array.isArray(result) ? result : result?.data;
+
   if (!Array.isArray(menu)) {
     throw new Error('Format daftar menu dari server tidak valid.');
   }
-  return menu;
+
+  return menu.map((product) => ({
+    id: product.id_menu,
+    name: product.nama_menu,
+    description: product.deskripsi,
+    price: Number(product.harga),
+    category: product.kategori,
+    image: product.gambar,
+    available: product.tersedia,
+  }));
 }
 
 export function createOrder(order) {
-  return request('/orders', {
+  return request('/pesanan', {
     method: 'POST',
     body: JSON.stringify(order),
   });

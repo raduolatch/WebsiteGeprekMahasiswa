@@ -169,8 +169,10 @@ const createPesanan = async (req, res) => {
             }
         });
 
-    } catch (error) {
+        } catch (error) {
         await client.query('ROLLBACK');
+
+        console.error('ERROR CREATE PESANAN:', error);
 
         if (error.message.includes('tidak tersedia')) {
             return res.status(400).json({
@@ -179,9 +181,10 @@ const createPesanan = async (req, res) => {
         }
 
         res.status(500).json({
-            message: 'Gagal membuat pesanan'
+            message: 'Gagal membuat pesanan',
+            detail: error.message
         });
-
+        
     } finally {
         client.release();
     }
