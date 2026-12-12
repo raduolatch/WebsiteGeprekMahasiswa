@@ -7,6 +7,7 @@ const menuRoutes = require('./routes/menuRoutes');
 const pesananRoutes = require('./routes/pesananRoutes');
 const authRoutes = require('./routes/authRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const chatbotRoutes = require('./routes/chatbotRoutes');
 
 app.use(cors());
 app.use(express.json());
@@ -16,6 +17,11 @@ app.use('/api/menu', menuRoutes);
 app.use('/api/pesanan', pesananRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/chatbot', chatbotRoutes);
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Server berjalan di http://localhost:${PORT}`));
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`Server berjalan di http://localhost:${PORT}`));
+}
+
+module.exports = app;

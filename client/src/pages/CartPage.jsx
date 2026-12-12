@@ -1,7 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useCart } from '../context/useCart';
-import { createOrder } from '../services/api';
+import qrisImage from '../assets/qris-geprek.jpg';
+import {
+  DEFAULT_SPICE_LEVEL,
+  SPICE_LEVEL_OPTIONS,
+  isSpiceSelectable,
+  useCart,
+} from '../context/useCart';
+import { createOrder, fetchMenu } from '../services/api';
+
+const OUTLET_WHATSAPP_NUMBER = '6289510446329';
+const OUTLET_WHATSAPP_DISPLAY = '0895-1044-6329';
 
 const formatPrice = (price) => new Intl.NumberFormat('id-ID', {
   style: 'currency',
@@ -9,32 +18,89 @@ const formatPrice = (price) => new Intl.NumberFormat('id-ID', {
   maximumFractionDigits: 0,
 }).format(price);
 
+function buildWhatsAppProofUrl({ orderId, customerName, items, total, paymentMethod }) {
+  const methodLabel = paymentMethod === 'qris' ? 'QRIS (Geprek Mahasiswa 01)' : 'Transfer Bank';
+  const itemLines = (items || []).map((item) => {
+    const spiceNote = item.level_pedas ? ` [${item.level_pedas}]` : '';
+    return `- ${item.quantity}x ${item.name}${spiceNote}`;
+  });
+
+  const lines = [
+    'Halo Geprek Mahasiswa, saya ingin mengirimkan bukti pembayaran.',
+    ...(orderId ? [`No. Pesanan: #${orderId}`] : []),
+    `Nama: ${customerName || '-'}`,
+    `Metode Pembayaran: ${methodLabel}`,
+    `Total: ${formatPrice(total)}`,
+    ...(itemLines.length ? ['Rincian Pesanan:', ...itemLines] : []),
+    '',
+    'Berikut saya lampirkan screenshot bukti pembayarannya.',
+  ];
+
+  return `https://wa.me/${OUTLET_WHATSAPP_NUMBER}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
 export default function CartPage() {
-  const { items, subtotal, setQuantity, removeFromCart, clearCart } = useCart();
+  const {
+    items,
+    subtotal,
+    setQuantity,
+    setSpiceLevel,
+    removeFromCart,
+    clearCart,
+    syncCartProducts,
+  } = useCart();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [fulfillment, setFulfillment] = useState('pickup');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [customerName, setCustomerName] = useState('');
+  const [lastOrder, setLastOrder] = useState(null);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetchMenu()
+      .then((products) => {
+        if (active) syncCartProducts(products);
+      })
+      .catch(() => {
+        // Tetap tampilkan item keranjang dari localStorage jika server belum aktif
+      });
+    return () => { active = false; };
+  }, [syncCartProducts]);
 
   async function handleCheckout(event) {
     event.preventDefault();
     setError('');
     setSubmitting(true);
-    const formData = new FormData(event.currentTarget);
+    const trimmedName = customerName.trim();
+    const orderSnapshot = {
+      customerName: trimmedName,
+      paymentMethod,
+      total: subtotal,
+      items: items.map((item) => ({
+        name: item.name,
+        quantity: item.quantity,
+        level_pedas: isSpiceSelectable(item) ? (item.level_pedas || DEFAULT_SPICE_LEVEL) : null,
+      })),
+    };
     const order = {
-       nama_pelanggan: formData.get('customerName').trim(),
-       items: items.map((item) => ({
-       id_menu: item.id,
-       jumlah: item.quantity,
-     })),
+      nama_pelanggan: trimmedName,
+      items: items.map((item) => ({
+        id_menu: item.id,
+        jumlah: item.quantity,
+        level_pedas: isSpiceSelectable(item) ? (item.level_pedas || DEFAULT_SPICE_LEVEL) : null,
+      })),
     };
 
     try {
       const result = await createOrder(order);
+      const orderId = result?.data?.id_pesanan || result?.orderNumber || '';
       clearCart();
       setCheckoutOpen(false);
-      setConfirmation(`Pesanan berhasil dikirim${result?.orderNumber ? ` dengan nomor ${result.orderNumber}` : ''}.`);
+      setLastOrder({ ...orderSnapshot, orderId });
+      setConfirmation(`Pesanan berhasil dikirim${orderId ? ` dengan nomor #${orderId}` : ''}.`);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -51,6 +117,27 @@ export default function CartPage() {
       </header>
 
       {confirmation && <p className="status-message status-success" role="status">{confirmation}</p>}
+      {lastOrder && (lastOrder.paymentMethod === 'qris' || lastOrder.paymentMethod === 'transfer') && (
+        <div className="payment-proof-card">
+          <div>
+            <h3>Konfirmasi Pembayaran ({lastOrder.paymentMethod === 'qris' ? 'QRIS' : 'Transfer Bank'})</h3>
+            <p>
+              Total tagihan: <strong>{formatPrice(lastOrder.total)}</strong>. Silakan kirimkan screenshot bukti pembayaran ke WhatsApp outlet ({OUTLET_WHATSAPP_DISPLAY}).
+            </p>
+            <a
+              href={buildWhatsAppProofUrl(lastOrder)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-wa-proof"
+            >
+              Kirim Bukti Pembayaran ke WhatsApp ({OUTLET_WHATSAPP_DISPLAY})
+            </a>
+          </div>
+          {lastOrder.paymentMethod === 'qris' && (
+            <img src={qrisImage} alt="QRIS Geprek Mahasiswa 01" className="qris-image qris-image--compact" />
+          )}
+        </div>
+      )}
       {error && !checkoutOpen && <p className="status-message status-error" role="alert">{error}</p>}
 
       {items.length === 0 ? (
@@ -64,21 +151,42 @@ export default function CartPage() {
         <div className="cart-layout">
           <div className="cart-items">
             {items.map((item) => (
-              <article className="cart-item" key={item.id}>
-                <div className="cart-item-image" aria-hidden="true">
-                  {item.image && /^https?:\/\//.test(item.image) ? '🍗' : item.image || '🍗'}
+              <article className="cart-item" key={item.cartKey || item.id}>
+                <div className="cart-item-image">
+                  {item.image && /^https?:\/\//.test(item.image) ? (
+                    <img src={item.image} alt={item.name} />
+                  ) : (
+                    <span aria-hidden="true">{item.image || '🍗'}</span>
+                  )}
                 </div>
                 <div className="cart-item-info">
                   <h2>{item.name}</h2>
                   <span>{formatPrice(item.price)} / item</span>
-                  <button className="remove-button" onClick={() => removeFromCart(item.id)} type="button">
+                  {isSpiceSelectable(item) && (
+                    <div className="spice-selector" role="group" aria-label={`Level pedas ${item.name}`}>
+                      <span className="spice-selector-label">🌶️ Takaran Sambal:</span>
+                      <div className="spice-pills">
+                        {SPICE_LEVEL_OPTIONS.map((level) => (
+                          <button
+                            key={level}
+                            type="button"
+                            className={`spice-pill${item.level_pedas === level ? ' is-active' : ''}`}
+                            onClick={() => setSpiceLevel(item.cartKey || item.id, level)}
+                          >
+                            {level}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <button className="remove-button" onClick={() => removeFromCart(item.cartKey || item.id)} type="button">
                     Hapus
                   </button>
                 </div>
                 <div className="quantity-control" aria-label={`Jumlah ${item.name}`}>
-                  <button onClick={() => setQuantity(item.id, item.quantity - 1)} type="button" aria-label="Kurangi jumlah">−</button>
+                  <button onClick={() => setQuantity(item.cartKey || item.id, item.quantity - 1)} type="button" aria-label="Kurangi jumlah">−</button>
                   <span>{item.quantity}</span>
-                  <button onClick={() => setQuantity(item.id, item.quantity + 1)} type="button" aria-label="Tambah jumlah">+</button>
+                  <button onClick={() => setQuantity(item.cartKey || item.id, item.quantity + 1)} type="button" aria-label="Tambah jumlah">+</button>
                 </div>
                 <strong className="cart-item-total">{formatPrice(item.price * item.quantity)}</strong>
               </article>
@@ -114,7 +222,14 @@ export default function CartPage() {
             <form className="checkout-form" onSubmit={handleCheckout}>
               <label>
                 Nama lengkap
-                <input name="customerName" autoComplete="name" required maxLength="100" />
+                <input
+                  name="customerName"
+                  autoComplete="name"
+                  required
+                  maxLength="100"
+                  value={customerName}
+                  onChange={(event) => setCustomerName(event.target.value)}
+                />
               </label>
               <label>
                 Nomor WhatsApp
@@ -133,11 +248,71 @@ export default function CartPage() {
               </label>
               <label>
                 Metode pembayaran
-                <select name="paymentMethod" defaultValue="cash">
+                <select
+                  name="paymentMethod"
+                  value={paymentMethod}
+                  onChange={(event) => setPaymentMethod(event.target.value)}
+                >
                   <option value="cash">Bayar di tempat</option>
+                  <option value="qris">QRIS (Geprek Mahasiswa 01)</option>
                   <option value="transfer">Transfer bank</option>
                 </select>
               </label>
+
+              {paymentMethod === 'qris' && (
+                <div className="qris-payment-box">
+                  <div className="qris-payment-header">
+                    <strong>Pembayaran QRIS — GEPREK MAHASISWA 01</strong>
+                    <span>Total bayar: <strong>{formatPrice(subtotal)}</strong></span>
+                  </div>
+                  <img src={qrisImage} alt="QRIS Geprek Mahasiswa 01" className="qris-image" />
+                  <p className="qris-payment-note">
+                    Scan kode QRIS di atas, lalu kirimkan bukti pembayaran ke WhatsApp outlet ({OUTLET_WHATSAPP_DISPLAY}).
+                  </p>
+                  <a
+                    href={buildWhatsAppProofUrl({
+                      customerName: customerName.trim(),
+                      items: items.map((item) => ({
+                        name: item.name,
+                        quantity: item.quantity,
+                        level_pedas: isSpiceSelectable(item) ? (item.level_pedas || DEFAULT_SPICE_LEVEL) : null,
+                      })),
+                      total: subtotal,
+                      paymentMethod: 'qris',
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-wa-proof"
+                  >
+                    Kirim Bukti Pembayaran ke WhatsApp ({OUTLET_WHATSAPP_DISPLAY})
+                  </a>
+                </div>
+              )}
+
+              {paymentMethod === 'transfer' && (
+                <div className="qris-payment-box">
+                  <p className="qris-payment-note">
+                    Setelah transfer sebesar <strong>{formatPrice(subtotal)}</strong>, kirimkan bukti pembayaran ke WhatsApp outlet ({OUTLET_WHATSAPP_DISPLAY}).
+                  </p>
+                  <a
+                    href={buildWhatsAppProofUrl({
+                      customerName: customerName.trim(),
+                      items: items.map((item) => ({
+                        name: item.name,
+                        quantity: item.quantity,
+                        level_pedas: isSpiceSelectable(item) ? (item.level_pedas || DEFAULT_SPICE_LEVEL) : null,
+                      })),
+                      total: subtotal,
+                      paymentMethod: 'transfer',
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-wa-proof"
+                  >
+                    Kirim Bukti Pembayaran ke WhatsApp ({OUTLET_WHATSAPP_DISPLAY})
+                  </a>
+                </div>
+              )}
               <label>
                 Catatan untuk outlet (opsional)
                 <textarea name="notes" rows="2" maxLength="500" placeholder="Contoh: sambal dipisah" />

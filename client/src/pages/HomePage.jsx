@@ -1,29 +1,37 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { demoMenu } from '../data/menu';
+import { fetchMenu } from '../services/api';
+
+const formatPrice = (price) => new Intl.NumberFormat('id-ID', {
+  style: 'currency',
+  currency: 'IDR',
+  maximumFractionDigits: 0,
+}).format(price);
+
+const FALLBACK_BEST_SELLERS = demoMenu.slice(0, 3);
 
 export default function HomePage() {
-  const bestSellers = [
-    {
-      id: 1,
-      name: 'Ayam Geprek Cabe Merah + Nasi',
-      desc: 'Ayam krispi sambal merah pedas dengan nasi yang menggugah selera.',
-      price: 'Rp 11.000',
-      tag: 'Terlaris',
-    },
-    {
-      id: 2,
-      name: 'Ayam Saus Lava + Nasi',
-      desc: 'Ayam krispi saus lava dan nasi yang memanjakan lidah.',
-      price: 'Rp 11.000',
-      tag: 'Terlaris',
-    },
-    {
-      id: 3,
-      name: 'Ayam Geprek Cabe Merah + Nasi Daun Jeruk',
-      desc: 'Ayam krispi sambal merah pedas dengan nasi aromatik.',
-      price: 'Rp 14.000',
-      tag: 'Terlaris',
-    },
-  ];
+  const [bestSellers, setBestSellers] = useState(FALLBACK_BEST_SELLERS);
+
+  useEffect(() => {
+    let active = true;
+    fetchMenu()
+      .then((products) => {
+        if (!active || !products.length) return;
+        const paketUtama = products.filter((item) => item.category === 'Paket Geprek');
+        const featured = (paketUtama.length >= 3 ? paketUtama : products)
+          .slice(0, 3)
+          .map((item) => ({ ...item, tag: item.tag || 'Terlaris' }));
+        setBestSellers(featured);
+      })
+      .catch(() => {
+        // Fallback ke data menu demo jika backend belum aktif
+      });
+    return () => { active = false; };
+  }, []);
+
+  const heroImage = bestSellers[0]?.image;
 
   return (
     <div>
@@ -48,12 +56,15 @@ export default function HomePage() {
           </div>
 
           <div>
-            <div className="hero-image-box">
-              <span style={{ fontSize: '3.5rem', marginBottom: '0.75rem' }}>🍗🌶️</span>
-              <strong>Foto Utama Ayam Geprek</strong>
-              <span style={{ fontSize: '0.8rem', color: '#6b7280', marginTop: '0.25rem' }}>
-                Ganti kotak ini dengan foto produk unggulan
-              </span>
+            <div className={`hero-image-box${heroImage && /^https?:\/\//.test(heroImage) ? ' hero-image-box--photo' : ''}`}>
+              {heroImage && /^https?:\/\//.test(heroImage) ? (
+                <img src={heroImage} alt={bestSellers[0]?.name || 'Ayam Geprek Mahasiswa'} />
+              ) : (
+                <>
+                  <span style={{ fontSize: '3.5rem', marginBottom: '0.75rem' }}>🍗🌶️</span>
+                  <strong>Foto Utama Ayam Geprek</strong>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -107,18 +118,24 @@ export default function HomePage() {
           <div className="grid-3">
             {bestSellers.map((item) => (
               <div key={item.id} className="menu-card">
-                <div className="menu-card-thumb">
-                  <span>🍗</span>
-                  <span className="menu-tag">{item.tag}</span>
-                </div>
+                <Link to={`/menu/${item.id}`} className="menu-card-thumb" aria-label={`Lihat ${item.name}`}>
+                  {item.image && /^https?:\/\//.test(item.image) ? (
+                    <img src={item.image} alt={item.name} />
+                  ) : (
+                    <span aria-hidden="true">{item.image || '🍗'}</span>
+                  )}
+                  {item.tag && <span className="menu-tag">{item.tag}</span>}
+                </Link>
                 <div className="menu-card-body">
                   <div>
-                    <h3>{item.name}</h3>
-                    <p>{item.desc}</p>
+                    <h3>
+                      <Link to={`/menu/${item.id}`}>{item.name}</Link>
+                    </h3>
+                    <p>{item.description || item.desc}</p>
                   </div>
                   <div className="menu-card-footer">
-                    <span className="price-text">{item.price}</span>
-                    <Link to="/menu" className="btn btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }}>
+                    <span className="price-text">{formatPrice(Number(item.price) || 0)}</span>
+                    <Link to={`/menu/${item.id}`} className="btn btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }}>
                       Pesan
                     </Link>
                   </div>

@@ -29,13 +29,13 @@ export default function Footer() {
             <div className="info-list">
               <div className="info-item">
                 <span>🕒</span>
-                <span>Senin - Sabtu: 08.30 – 17.00 WIB <br/>
+                <span>Senin – Sabtu: 08.30 – 17.00 WIB <br />
                   Minggu: Tutup
                 </span>
               </div>
               <div className="info-item">
                 <span>📍</span>
-                <span>Jl. Pembangunan No.117Padang, BulanKec, Kec. Medan Baru, Kota Medan, Sumatera Utara 20155</span>
+                <span>Jl. Pembangunan No.117, Padang Bulan, Kec. Medan Baru, Kota Medan, Sumatera Utara 20155</span>
               </div>
               <div className="info-item">
                 <span>📞</span>

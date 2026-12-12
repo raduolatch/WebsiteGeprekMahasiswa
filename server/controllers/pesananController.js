@@ -1,6 +1,31 @@
 
 const db = require('../config/database');
 
+const SPICE_LEVEL_OPTIONS = [
+    'Level 1 (Sedikit)',
+    'Level 2 (Sedang)',
+    'Level 3 (Banyak)'
+];
+const DEFAULT_SPICE_LEVEL = SPICE_LEVEL_OPTIONS[0];
+
+function resolveItemSpiceLevel(kategori, rawLevel) {
+    const isPaketGeprek = String(kategori || '').trim().toLowerCase() === 'paket geprek';
+    if (!isPaketGeprek) return null;
+
+    if (rawLevel === undefined || rawLevel === null || String(rawLevel).trim() === '') {
+        return DEFAULT_SPICE_LEVEL;
+    }
+
+    const trimmed = String(rawLevel).trim();
+    if (!SPICE_LEVEL_OPTIONS.includes(trimmed)) {
+        const error = new Error(`Level pedas "${trimmed}" tidak valid. Pilihan: ${SPICE_LEVEL_OPTIONS.join(', ')}`);
+        error.isValidationError = true;
+        throw error;
+    }
+
+    return trimmed;
+}
+
 // 1. Mengambil semua pesanan
 const getAllPesanan = async (req, res) => {
     try {
@@ -12,7 +37,8 @@ const getAllPesanan = async (req, res) => {
                         json_build_object(
                             'nama_menu', m.nama_menu,
                             'jumlah', d.jumlah,
-                            'subtotal', d.subtotal
+                            'subtotal', d.subtotal,
+                            'level_pedas', d.level_pedas
                         )
                     ) FILTER (WHERE d.id_detail IS NOT NULL),
                     '[]'
@@ -48,7 +74,8 @@ const getPesananById = async (req, res) => {
                         json_build_object(
                             'nama_menu', m.nama_menu,
                             'jumlah', d.jumlah,
-                            'subtotal', d.subtotal
+                            'subtotal', d.subtotal,
+                            'level_pedas', d.level_pedas
                         )
                     ) FILTER (WHERE d.id_detail IS NOT NULL),
                     '[]'
@@ -110,7 +137,7 @@ const createPesanan = async (req, res) => {
 
         for (const item of items) {
             const menuResult = await client.query(
-                `SELECT id_menu, nama_menu, harga
+                `SELECT id_menu, nama_menu, harga, kategori
                  FROM menu
                  WHERE id_menu = $1 AND tersedia = TRUE`,
                 [item.id_menu]
@@ -122,6 +149,7 @@ const createPesanan = async (req, res) => {
 
             const menu = menuResult.rows[0];
             const subtotal = Number(menu.harga) * Number(item.jumlah);
+            const levelPedas = resolveItemSpiceLevel(menu.kategori, item.level_pedas);
 
             totalHarga += subtotal;
 
@@ -129,7 +157,8 @@ const createPesanan = async (req, res) => {
                 id_menu: menu.id_menu,
                 nama_menu: menu.nama_menu,
                 jumlah: Number(item.jumlah),
-                subtotal
+                subtotal,
+                level_pedas: levelPedas
             });
         }
 
@@ -148,13 +177,14 @@ const createPesanan = async (req, res) => {
         for (const item of detailItems) {
             await client.query(
                 `INSERT INTO detail_pesanan
-                 (id_pesanan, id_menu, jumlah, subtotal)
-                 VALUES ($1, $2, $3, $4)`,
+                 (id_pesanan, id_menu, jumlah, subtotal, level_pedas)
+                 VALUES ($1, $2, $3, $4, $5)`,
                 [
                     pesanan.id_pesanan,
                     item.id_menu,
                     item.jumlah,
-                    item.subtotal
+                    item.subtotal,
+                    item.level_pedas
                 ]
             );
         }
@@ -174,7 +204,7 @@ const createPesanan = async (req, res) => {
 
         console.error('ERROR CREATE PESANAN:', error);
 
-        if (error.message.includes('tidak tersedia')) {
+        if (error.isValidationError || error.message.includes('tidak tersedia')) {
             return res.status(400).json({
                 message: error.message
             });

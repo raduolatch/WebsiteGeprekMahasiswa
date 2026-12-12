@@ -88,10 +88,25 @@ export default function AdminDashboardPage() {
       <h2>Kelola Pesanan</h2>
       {loading ? <p>Memuat data...</p> : orders.length===0 ? <p>Belum ada pesanan.</p> : <div style={{overflowX:'auto'}}>
         <table style={{width:'100%',borderCollapse:'collapse'}}>
-          <thead><tr><th align="left">ID</th><th align="left">Pelanggan</th><th align="left">Total</th><th align="left">Status</th><th align="left">Ubah status</th></tr></thead>
-          <tbody>{orders.map(o=><tr key={o.id_pesanan} style={{borderTop:'1px solid #ddd'}}>
-            <td>{o.id_pesanan}</td><td>{o.nama_pelanggan}</td><td>{rupiah(o.total_harga)}</td><td>{o.status || 'Menunggu'}</td>
-            <td><select value={o.status || 'Menunggu'} onChange={e=>changeStatus(o.id_pesanan,e.target.value)}>
+          <thead><tr><th align="left">ID</th><th align="left">Pelanggan</th><th align="left">Rincian Pesanan</th><th align="left">Total</th><th align="left">Status</th><th align="left">Ubah status</th></tr></thead>
+          <tbody>{orders.map(o=><tr key={o.id_pesanan} style={{borderTop:'1px solid #ddd',verticalAlign:'top'}}>
+            <td style={{padding:'10px 6px'}}>{o.id_pesanan}</td>
+            <td style={{padding:'10px 6px'}}>{o.nama_pelanggan}</td>
+            <td style={{padding:'10px 6px'}}>
+              {Array.isArray(o.items) && o.items.length > 0 ? (
+                <ul className="admin-order-items">
+                  {o.items.map((item, idx) => (
+                    <li key={idx} className="admin-order-item">
+                      <span>{item.jumlah}× {item.nama_menu}</span>
+                      {item.level_pedas && <span className="admin-spice-badge">🌶️ {item.level_pedas}</span>}
+                    </li>
+                  ))}
+                </ul>
+              ) : '-'}
+            </td>
+            <td style={{padding:'10px 6px'}}>{rupiah(o.total_harga)}</td>
+            <td style={{padding:'10px 6px'}}>{o.status || 'Menunggu'}</td>
+            <td style={{padding:'10px 6px'}}><select value={o.status || 'Menunggu'} onChange={e=>changeStatus(o.id_pesanan,e.target.value)}>
               {['Menunggu','Diproses','Selesai','Dibatalkan'].map(s=><option key={s}>{s}</option>)}
             </select></td>
           </tr>)}</tbody>
