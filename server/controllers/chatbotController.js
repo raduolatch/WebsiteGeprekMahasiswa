@@ -177,13 +177,14 @@ function buildNotFoundResponse(queryLabel) {
 
 function createChatbotHandler(db = defaultDb) {
   async function loadAvailableMenus() {
-    const result = await db.query(
-      `SELECT id_menu, nama_menu, deskripsi, harga, kategori, gambar, tersedia
-       FROM menu
-       WHERE tersedia = TRUE
-       ORDER BY id_menu ASC`
-    );
-    return result.rows.map(mapMenuRow);
+    const { data, error } = await db
+      .from('menu')
+      .select('id_menu, nama_menu, deskripsi, harga, kategori, gambar, tersedia')
+      .eq('tersedia', true)
+      .order('id_menu', { ascending: true });
+
+    if (error) throw error;
+    return (data || []).map(mapMenuRow);
   }
 
   return async function postChatbot(req, res) {

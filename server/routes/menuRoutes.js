@@ -1,22 +1,23 @@
 const express = require('express');
 const router = express.Router();
-
-const db = require('../config/database');
+const supabase = require('../config/database');
 
 // GET semua menu
-router.get('/', async (req, res) => {
-    try {
-        const result = await db.query(
-            'SELECT * FROM menu ORDER BY id_menu'
-        );
+router.get('/', async (_req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('menu')
+      .select('*')
+      .order('id_menu', { ascending: true });
 
-        res.json(result.rows);
-
-    } catch (error) {
-        res.status(500).json({
-            message: 'Gagal mengambil data menu'
-        });
-    }
+    if (error) throw error;
+    res.json(data || []);
+  } catch (error) {
+    console.error('GET /api/menu:', error.message);
+    res.status(500).json({
+      message: 'Gagal mengambil data menu',
+    });
+  }
 });
 
 module.exports = router;

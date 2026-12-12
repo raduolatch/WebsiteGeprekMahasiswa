@@ -1,9 +1,14 @@
-const db = require('../config/database');
+const supabase = require('../config/database');
 
 const getMenus = async (_req, res) => {
   try {
-    const result = await db.query('SELECT * FROM menu ORDER BY id_menu');
-    res.json(result.rows);
+    const { data, error } = await supabase
+      .from('menu')
+      .select('*')
+      .order('id_menu', { ascending: true });
+
+    if (error) throw error;
+    res.json(data || []);
   } catch (error) {
     console.error(error.message);
     res.status(500).json({ message: 'Gagal mengambil menu.' });
@@ -16,12 +21,22 @@ const createMenu = async (req, res) => {
     if (!nama_menu || !Number.isFinite(Number(harga)) || Number(harga) < 0) {
       return res.status(400).json({ message: 'Nama menu dan harga yang valid wajib diisi.' });
     }
-    const result = await db.query(
-      `INSERT INTO menu (nama_menu, harga, tersedia, deskripsi, kategori, gambar)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [nama_menu.trim(), Number(harga), Boolean(tersedia), deskripsi, kategori, gambar]
-    );
-    res.status(201).json({ message: 'Menu berhasil ditambahkan.', data: result.rows[0] });
+
+    const { data, error } = await supabase
+      .from('menu')
+      .insert([{
+        nama_menu: nama_menu.trim(),
+        harga: Number(harga),
+        tersedia: Boolean(tersedia),
+        deskripsi,
+        kategori,
+        gambar,
+      }])
+      .select()
+      .single();
+
+    if (error) throw error;
+    res.status(201).json({ message: 'Menu berhasil ditambahkan.', data });
   } catch (error) {
     console.error(error.message);
     res.status(500).json({ message: 'Gagal menambahkan menu. Periksa migrasi database.' });
@@ -35,14 +50,23 @@ const updateMenu = async (req, res) => {
     if (!nama_menu || !Number.isFinite(Number(harga)) || Number(harga) < 0) {
       return res.status(400).json({ message: 'Nama menu dan harga yang valid wajib diisi.' });
     }
-    const result = await db.query(
-      `UPDATE menu SET nama_menu=$1, harga=$2, tersedia=$3,
-       deskripsi=$4, kategori=$5, gambar=$6
-       WHERE id_menu=$7 RETURNING *`,
-      [nama_menu.trim(), Number(harga), Boolean(tersedia), deskripsi, kategori, gambar, id]
-    );
-    if (!result.rows.length) return res.status(404).json({ message: 'Menu tidak ditemukan.' });
-    res.json({ message: 'Menu berhasil diperbarui.', data: result.rows[0] });
+
+    const { data, error } = await supabase
+      .from('menu')
+      .update({
+        nama_menu: nama_menu.trim(),
+        harga: Number(harga),
+        tersedia: Boolean(tersedia),
+        deskripsi,
+        kategori,
+        gambar,
+      })
+      .eq('id_menu', id)
+      .select();
+
+    if (error) throw error;
+    if (!data || !data.length) return res.status(404).json({ message: 'Menu tidak ditemukan.' });
+    res.json({ message: 'Menu berhasil diperbarui.', data: data[0] });
   } catch (error) {
     console.error(error.message);
     res.status(500).json({ message: 'Gagal memperbarui menu.' });
@@ -51,8 +75,14 @@ const updateMenu = async (req, res) => {
 
 const deleteMenu = async (req, res) => {
   try {
-    const result = await db.query('DELETE FROM menu WHERE id_menu=$1 RETURNING id_menu', [req.params.id]);
-    if (!result.rows.length) return res.status(404).json({ message: 'Menu tidak ditemukan.' });
+    const { data, error } = await supabase
+      .from('menu')
+      .delete()
+      .eq('id_menu', req.params.id)
+      .select('id_menu');
+
+    if (error) throw error;
+    if (!data || !data.length) return res.status(404).json({ message: 'Menu tidak ditemukan.' });
     res.json({ message: 'Menu berhasil dihapus.' });
   } catch (error) {
     console.error(error.message);

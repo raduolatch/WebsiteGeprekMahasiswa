@@ -1,6 +1,6 @@
 const { describe, it, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
-const db = require('../config/database');
+const supabase = require('../config/database');
 const { createPesanan, getAllPesanan } = require('../controllers/pesananController');
 
 function createMockRes() {
@@ -19,55 +19,69 @@ function createMockRes() {
 }
 
 describe('Pesanan Spice Level Tests', () => {
-  const originalConnect = db.connect.bind(db);
-  const originalQuery = db.query.bind(db);
+  const originalFrom = supabase.from.bind(supabase);
 
   afterEach(() => {
-    db.connect = originalConnect;
-    db.query = originalQuery;
+    supabase.from = originalFrom;
   });
 
   it('saves level_pedas per item, supports same menu with different spice levels, and nulls non-Paket items', async () => {
     const insertedDetails = [];
     const insertedOrders = [];
 
-    db.connect = async () => ({
-      async query(sql, params = []) {
-        if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
-          return { rows: [] };
-        }
-        if (sql.includes('FROM menu')) {
-          const menuId = Number(params[0]);
-          if (menuId === 1) {
+    supabase.from = (table) => {
+      if (table === 'menu') {
+        return {
+          select() { return this; },
+          in() { return this; },
+          async eq() {
             return {
-              rows: [{ id_menu: 1, nama_menu: 'Ayam Geprek Cabe Merah + Nasi + Mie', harga: 11000, kategori: 'Paket Geprek' }],
+              data: [
+                { id_menu: 1, nama_menu: 'Ayam Geprek Cabe Merah + Nasi + Mie', harga: 11000, kategori: 'Paket Geprek', tersedia: true },
+                { id_menu: 8, nama_menu: 'Es Teh', harga: 3000, kategori: 'MINUMAN', tersedia: true },
+              ],
+              error: null,
             };
-          }
-          if (menuId === 8) {
+          },
+        };
+      }
+
+      if (table === 'pesanan') {
+        return {
+          insert(rows) {
+            insertedOrders.push(...rows);
             return {
-              rows: [{ id_menu: 8, nama_menu: 'Es Teh', harga: 3000, kategori: 'MINUMAN' }],
+              select() {
+                return {
+                  async single() {
+                    return {
+                      data: {
+                        id_pesanan: 42,
+                        nama_pelanggan: rows[0].nama_pelanggan,
+                        total_harga: rows[0].total_harga,
+                        status: 'Menunggu',
+                      },
+                      error: null,
+                    };
+                  },
+                };
+              },
             };
-          }
-          return { rows: [] };
-        }
-        if (sql.includes('INSERT INTO pesanan')) {
-          insertedOrders.push({ nama_pelanggan: params[0], total_harga: params[1] });
-          return { rows: [{ id_pesanan: 42, nama_pelanggan: params[0], total_harga: params[1], status: 'Menunggu' }] };
-        }
-        if (sql.includes('INSERT INTO detail_pesanan')) {
-          insertedDetails.push({
-            id_pesanan: params[0],
-            id_menu: params[1],
-            jumlah: params[2],
-            subtotal: params[3],
-            level_pedas: params[4],
-          });
-          return { rows: [] };
-        }
-        return { rows: [] };
-      },
-      release() {},
-    });
+          },
+        };
+      }
+
+      if (table === 'detail_pesanan') {
+        return {
+          async insert(rows) {
+            insertedDetails.push(...rows);
+            return { error: null };
+          },
+        };
+      }
+
+      throw new Error(`Unexpected table: ${table}`);
+    };
 
     const req = {
       body: {
@@ -97,23 +111,44 @@ describe('Pesanan Spice Level Tests', () => {
   it('defaults omitted level_pedas to Level 1 (Sedikit) for Paket Geprek legacy payloads', async () => {
     const insertedDetails = [];
 
-    db.connect = async () => ({
-      async query(sql, params = []) {
-        if (sql.includes('FROM menu')) {
-          return {
-            rows: [{ id_menu: 3, nama_menu: 'Ayam Geprek Daun Jeruk', harga: 14000, kategori: 'Paket Geprek' }],
-          };
-        }
-        if (sql.includes('INSERT INTO pesanan')) {
-          return { rows: [{ id_pesanan: 7, nama_pelanggan: params[0], total_harga: params[1] }] };
-        }
-        if (sql.includes('INSERT INTO detail_pesanan')) {
-          insertedDetails.push({ level_pedas: params[4] });
-        }
-        return { rows: [] };
-      },
-      release() {},
-    });
+    supabase.from = (table) => {
+      if (table === 'menu') {
+        return {
+          select() { return this; },
+          in() { return this; },
+          async eq() {
+            return {
+              data: [{ id_menu: 3, nama_menu: 'Ayam Geprek Daun Jeruk', harga: 14000, kategori: 'Paket Geprek', tersedia: true }],
+              error: null,
+            };
+          },
+        };
+      }
+      if (table === 'pesanan') {
+        return {
+          insert(rows) {
+            return {
+              select() {
+                return {
+                  async single() {
+                    return { data: { id_pesanan: 7, nama_pelanggan: rows[0].nama_pelanggan, total_harga: rows[0].total_harga }, error: null };
+                  },
+                };
+              },
+            };
+          },
+        };
+      }
+      if (table === 'detail_pesanan') {
+        return {
+          async insert(rows) {
+            insertedDetails.push(...rows);
+            return { error: null };
+          },
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    };
 
     const res = createMockRes();
     await createPesanan({ body: { nama_pelanggan: 'Siti', items: [{ id_menu: 3, jumlah: 1 }] } }, res);
@@ -122,18 +157,27 @@ describe('Pesanan Spice Level Tests', () => {
     assert.equal(insertedDetails[0].level_pedas, 'Level 1 (Sedikit)');
   });
 
-  it('rejects unrecognized level_pedas values with 400', async () => {
-    db.connect = async () => ({
-      async query(sql) {
-        if (sql.includes('FROM menu')) {
-          return {
-            rows: [{ id_menu: 1, nama_menu: 'Ayam Geprek Cabe Merah + Nasi + Mie', harga: 11000, kategori: 'Paket Geprek' }],
-          };
-        }
-        return { rows: [] };
-      },
-      release() {},
-    });
+  it('rejects unrecognized level_pedas values with 400 without inserting order', async () => {
+    let orderInserted = false;
+
+    supabase.from = (table) => {
+      if (table === 'menu') {
+        return {
+          select() { return this; },
+          in() { return this; },
+          async eq() {
+            return {
+              data: [{ id_menu: 1, nama_menu: 'Ayam Geprek Cabe Merah + Nasi + Mie', harga: 11000, kategori: 'Paket Geprek', tersedia: true }],
+              error: null,
+            };
+          },
+        };
+      }
+      if (table === 'pesanan') {
+        orderInserted = true;
+      }
+      return {};
+    };
 
     const res = createMockRes();
     await createPesanan(
@@ -142,33 +186,53 @@ describe('Pesanan Spice Level Tests', () => {
     );
 
     assert.equal(res.statusCode, 400);
+    assert.equal(orderInserted, false);
     assert.match(res.body.message, /tidak valid/i);
   });
 
-  it('includes level_pedas in getAllPesanan query for admin dashboard', async () => {
-    let capturedSql = '';
-    db.query = async (sql) => {
-      capturedSql = sql;
-      return {
-        rows: [
-          {
-            id_pesanan: 1,
-            nama_pelanggan: 'Budi',
-            total_harga: '25000.00',
-            status: 'Menunggu',
-            items: [
-              { nama_menu: 'Ayam Geprek Daun Jeruk', jumlah: 1, subtotal: 14000, level_pedas: 'Level 2 (Sedang)' },
-            ],
+  it('includes level_pedas in getAllPesanan response for admin dashboard', async () => {
+    supabase.from = (table) => {
+      if (table === 'pesanan') {
+        return {
+          select() { return this; },
+          async order() {
+            return {
+              data: [{ id_pesanan: 1, nama_pelanggan: 'Budi', total_harga: '25000.00', status: 'Menunggu' }],
+              error: null,
+            };
           },
-        ],
-      };
+        };
+      }
+      if (table === 'detail_pesanan') {
+        return {
+          select() { return this; },
+          async in() {
+            return {
+              data: [{ id_detail: 10, id_pesanan: 1, id_menu: 3, jumlah: 1, subtotal: 14000, level_pedas: 'Level 2 (Sedang)' }],
+              error: null,
+            };
+          },
+        };
+      }
+      if (table === 'menu') {
+        return {
+          select() { return this; },
+          async in() {
+            return {
+              data: [{ id_menu: 3, nama_menu: 'Ayam Geprek Daun Jeruk' }],
+              error: null,
+            };
+          },
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
     };
 
     const res = createMockRes();
     await getAllPesanan({}, res);
 
     assert.equal(res.statusCode, 200);
-    assert.match(capturedSql, /d\.level_pedas/);
+    assert.equal(res.body[0].items[0].nama_menu, 'Ayam Geprek Daun Jeruk');
     assert.equal(res.body[0].items[0].level_pedas, 'Level 2 (Sedang)');
   });
 });

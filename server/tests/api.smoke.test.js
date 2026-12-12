@@ -2,7 +2,7 @@ const { describe, it, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { PassThrough } = require('node:stream');
 const http = require('node:http');
-const db = require('../config/database');
+const supabase = require('../config/database');
 const app = require('../server');
 
 function invokeExpress(expressApp, { method = 'GET', url = '/', body = null, headers = {} }) {
@@ -56,10 +56,10 @@ function invokeExpress(expressApp, { method = 'GET', url = '/', body = null, hea
 }
 
 describe('API Endpoints Smoke Tests', () => {
-  const originalQuery = db.query.bind(db);
+  const originalFrom = supabase.from.bind(supabase);
 
   afterEach(() => {
-    db.query = originalQuery;
+    supabase.from = originalFrom;
   });
 
   it('GET / responds with API status message', async () => {
@@ -69,19 +69,25 @@ describe('API Endpoints Smoke Tests', () => {
     assert.match(response.body.message, /API Geprek Mahasiswa/);
   });
 
-  it('GET /api/menu returns menu rows from database', async () => {
-    db.query = async () => ({
-      rows: [
-        {
-          id_menu: 1,
-          nama_menu: 'Ayam Geprek Cabe Merah + Nasi + Mie',
-          deskripsi: 'Ayam krispi sambal merah pedas dengan nasi',
-          harga: '11000.00',
-          kategori: 'Paket Geprek',
-          gambar: 'https://example.com/geprek.jpeg',
-          tersedia: true,
-        },
-      ],
+  it('GET /api/menu returns menu rows from Supabase', async () => {
+    supabase.from = () => ({
+      select() { return this; },
+      async order() {
+        return {
+          data: [
+            {
+              id_menu: 1,
+              nama_menu: 'Ayam Geprek Cabe Merah + Nasi + Mie',
+              deskripsi: 'Ayam krispi sambal merah pedas dengan nasi',
+              harga: '11000.00',
+              kategori: 'Paket Geprek',
+              gambar: 'https://example.com/geprek.jpeg',
+              tersedia: true,
+            },
+          ],
+          error: null,
+        };
+      },
     });
 
     const response = await invokeExpress(app, { method: 'GET', url: '/api/menu' });
@@ -92,7 +98,11 @@ describe('API Endpoints Smoke Tests', () => {
   });
 
   it('POST /api/chatbot responds to valid store hours question and rejects empty message', async () => {
-    db.query = async () => ({ rows: [] });
+    supabase.from = () => ({
+      select() { return this; },
+      eq() { return this; },
+      async order() { return { data: [], error: null }; },
+    });
 
     const okRes = await invokeExpress(app, {
       method: 'POST',
@@ -113,23 +123,13 @@ describe('API Endpoints Smoke Tests', () => {
   });
 
   it('POST /api/pesanan validates required customer name and items', async () => {
-    const originalConnect = db.connect.bind(db);
-    db.connect = async () => ({
-      async query() { return { rows: [] }; },
-      release() {},
+    const response = await invokeExpress(app, {
+      method: 'POST',
+      url: '/api/pesanan',
+      body: { nama_pelanggan: '', items: [] },
     });
 
-    try {
-      const response = await invokeExpress(app, {
-        method: 'POST',
-        url: '/api/pesanan',
-        body: { nama_pelanggan: '', items: [] },
-      });
-
-      assert.equal(response.status, 400);
-    } finally {
-      db.connect = originalConnect;
-    }
+    assert.equal(response.status, 400);
   });
 
   it('GET /api/admin/menu rejects unauthenticated requests with 401', async () => {

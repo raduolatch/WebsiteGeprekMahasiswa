@@ -1,4 +1,4 @@
-const db = require('../config/database');
+const supabase = require('../config/database');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
@@ -20,17 +20,30 @@ async function register(req, res) {
       return res.status(400).json({ message: 'Password minimal 8 karakter.' });
     }
 
-    const exists = await db.query('SELECT id_user FROM users WHERE LOWER(email) = LOWER($1)', [email]);
-    if (exists.rows.length) return res.status(409).json({ message: 'Email sudah terdaftar.' });
+    const cleanEmail = email.trim().toLowerCase();
+    const { data: existingUsers, error: checkError } = await supabase
+      .from('users')
+      .select('id_user')
+      .ilike('email', cleanEmail);
+
+    if (checkError) throw checkError;
+    if (existingUsers && existingUsers.length) {
+      return res.status(409).json({ message: 'Email sudah terdaftar.' });
+    }
 
     const password_hash = await bcrypt.hash(password, 12);
-    const result = await db.query(
-      `INSERT INTO users (nama, email, password_hash, role)
-       VALUES ($1, LOWER($2), $3, 'user')
-       RETURNING id_user, nama, email, role`,
-      [nama.trim(), email.trim(), password_hash]
-    );
-    const user = result.rows[0];
+    const { data: user, error: insertError } = await supabase
+      .from('users')
+      .insert([{
+        nama: nama.trim(),
+        email: cleanEmail,
+        password_hash,
+        role: 'user',
+      }])
+      .select('id_user, nama, email, role')
+      .single();
+
+    if (insertError) throw insertError;
     res.status(201).json({ message: 'Registrasi berhasil.', user, token: makeToken(user) });
   } catch (error) {
     console.error('register:', error.message);
@@ -43,12 +56,13 @@ async function login(req, res) {
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ message: 'Email dan password wajib diisi.' });
 
-    const result = await db.query(
-      `SELECT id_user, nama, email, password_hash, role
-       FROM users WHERE LOWER(email) = LOWER($1)`,
-      [email.trim()]
-    );
-    const user = result.rows[0];
+    const { data: users, error } = await supabase
+      .from('users')
+      .select('id_user, nama, email, password_hash, role')
+      .ilike('email', email.trim());
+
+    if (error) throw error;
+    const user = users && users[0];
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       return res.status(401).json({ message: 'Email atau password salah.' });
     }

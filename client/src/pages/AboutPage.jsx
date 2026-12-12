@@ -16,12 +16,11 @@ export default function AboutPage() {
       </section>
 
       <section className="about-box">
-        <div className="hero-image-box" style={{ maxWidth: '100%' }}>
-          <span style={{ fontSize: '3.25rem', marginBottom: '0.5rem' }}>👨‍🍳🔥</span>
-          <strong>Foto Dapur / Proses Geprek</strong>
-          <span style={{ fontSize: '0.8rem', color: '#6b7280', marginTop: '0.25rem' }}>
-            Ganti dengan foto aktivitas dapur atau outlet
-          </span>
+        <div className="hero-image-box hero-image-box--photo" style={{ maxWidth: '100%' }}>
+          <img
+            src="https://sgirtdtdlrjkzamvjghf.supabase.co/storage/v1/object/public/menu-images/paket%20spesial%20daun%20jeruk.jpeg"
+            alt="Ayam Geprek Daun Jeruk Geprek Mahasiswa"
+          />
         </div>
 
         <div>

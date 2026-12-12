@@ -112,9 +112,20 @@ function createMockRes() {
 
 function createMockDb(rows = SAMPLE_MENUS) {
   return {
-    async query(sql) {
-      assert.match(sql, /WHERE\s+tersedia\s*=\s*TRUE/i);
-      return { rows: rows.filter((r) => r.tersedia) };
+    from(table) {
+      assert.equal(table, 'menu');
+      let filterTersedia = null;
+      return {
+        select() { return this; },
+        eq(col, val) {
+          if (col === 'tersedia') filterTersedia = val;
+          return this;
+        },
+        async order() {
+          const filtered = filterTersedia === null ? rows : rows.filter((r) => r.tersedia === filterTersedia);
+          return { data: filtered, error: null };
+        },
+      };
     },
   };
 }
@@ -266,8 +277,14 @@ describe('Chatbot Controller Unit Tests', () => {
 
   it('returns HTTP 500 gracefully when database query fails', async () => {
     const failingDb = {
-      async query() {
-        throw new Error('DB connection refused');
+      from() {
+        return {
+          select() { return this; },
+          eq() { return this; },
+          async order() {
+            return { data: null, error: new Error('DB connection refused') };
+          },
+        };
       },
     };
     const handler = createChatbotHandler(failingDb);
