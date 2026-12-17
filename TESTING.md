@@ -35,7 +35,7 @@ npm --prefix client run build
 - [ ] **Tentang Kami (`/about`) & Footer**: Jam operasional (`Senin – Sabtu: 08.30 – 17.00 WIB`, `Minggu: Tutup`), alamat (`Jl. Pembangunan No.117, Padang Bulan, Kec. Medan Baru, Kota Medan, Sumatera Utara 20155`), dan nomor WA (`0895-1044-6329`) konsisten di kedua tempat.
 
 ### B. Alur Autentikasi & Admin
-- [ ] **Registrasi (`/register`)**: Membuat akun baru via `POST /api/auth/register` (password minimal 8 karakter).
+- [ ] **Registrasi (`/register`)**: Membuat akun admin baru via `POST /api/auth/register` (password minimal 8 karakter, wajib `ADMIN_REGISTER_CODE`).
 - [ ] **Login Admin (`/admin/login`)**: Login dengan akun ber-role `admin` via `POST /api/auth/login` dan redirect ke `/admin`.
 - [ ] **Dashboard Admin (`/admin`)**:
   - [ ] Widget chatbot **tidak tampil** di `/admin` dan `/admin/login`.
